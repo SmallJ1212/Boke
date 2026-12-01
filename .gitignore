@@ -1,0 +1,12 @@
+# --- 不进仓库的内容 ---
+secrets/
+shots/
+analysis/raw/
+analysis/device/
+*.log
+
+# Android 构建产物
+android/BlogApp/.gradle/
+android/BlogApp/build/
+android/BlogApp/app/build/
+android/BlogApp/local.properties

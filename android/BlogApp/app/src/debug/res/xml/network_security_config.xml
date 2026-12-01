@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  debug 构建专用：允许明文，方便在 HTTP 阶段调试任意临时地址。
+  release 构建不包含这份文件，仍然走 main 里的严格策略。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
