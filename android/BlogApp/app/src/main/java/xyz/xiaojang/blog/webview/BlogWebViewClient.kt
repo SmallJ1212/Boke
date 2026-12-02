@@ -20,7 +20,8 @@ class BlogWebViewClient(
     private val onPageStarted: () -> Unit,
     private val onMainFrameError: () -> Unit,
     private val onExternalUrl: (Uri) -> Unit,
-    private val onPageFinished: (String) -> Unit = {}
+    private val onPageFinished: (String) -> Unit = {},
+    private val onComposeRequest: (String) -> Boolean = { false }
 ) : WebViewClient() {
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -36,6 +37,10 @@ class BlogWebViewClient(
 
         if (scheme == "http" || scheme == "https") {
             if (url.host == AppConfig.host) {
+                // 站点的「写文章」入口指向 Gutenberg；在 App 里换成原生记事本编辑页
+                if (onComposeRequest(url.toString())) {
+                    return true
+                }
                 return false // 站内：交给 WebView
             }
             onExternalUrl(url)

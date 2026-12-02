@@ -19,8 +19,8 @@ android {
         applicationId = "xyz.xiaojang.blog"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 9
+        versionName = "1.7.0"
 
         // 站点地址：默认走 IP（备案未完成），发布时可用 -PblogBaseUrl=https://域名 覆盖
         val baseUrl = (project.findProperty("blogBaseUrl") as String?) ?: "http://106.14.84.210"

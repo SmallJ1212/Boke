@@ -3,6 +3,7 @@ package xyz.xiaojang.blog.webview
 import android.net.Uri
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.JsPromptResult
 import android.webkit.WebView
 
 /**
@@ -11,8 +12,25 @@ import android.webkit.WebView
  */
 class BlogChromeClient(
     private val onProgress: (Int) -> Unit,
-    private val onFileChooser: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Unit
+    private val onFileChooser: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Unit,
+    private val onJsPrompt: (String, String, JsPromptResult) -> Unit = { _, _, r -> r.cancel() }
 ) : WebChromeClient() {
+
+    /**
+     * WebView 默认不实现 prompt：不接管的话 `window.prompt()` 直接返回 null，
+     * 页面上「新建××」之类靠 prompt 拿输入的按钮会表现为点了没反应。
+     */
+    override fun onJsPrompt(
+        view: WebView?,
+        url: String?,
+        message: String?,
+        defaultValue: String?,
+        result: JsPromptResult?
+    ): Boolean {
+        if (result == null) return false
+        onJsPrompt(message.orEmpty(), defaultValue.orEmpty(), result)
+        return true
+    }
 
     override fun onProgressChanged(view: WebView, newProgress: Int) {
         onProgress(newProgress)
