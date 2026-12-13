@@ -1,0 +1,28 @@
+# 统一换行，避免 Windows 的 autocrlf 把脚本传坏
+* text=auto eol=lf
+
+# Windows 脚本用 CRLF
+*.ps1   text eol=crlf
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+
+# Linux 上要直接运行的脚本必须是 LF（如 tools/blog-backup.sh → 服务器 /root/）
+*.sh    text eol=lf
+
+# 服务器端 PHP 保持 LF
+*.php   text eol=lf
+
+# 二进制，不要做任何转换
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.gif   binary
+*.ico   binary
+*.gz    binary
+*.apk   binary
+*.aab   binary
+*.jks   binary
+*.p12   binary
+*.docx  binary
+*.pdf   binary
