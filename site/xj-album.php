@@ -9,6 +9,24 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+/* ---------- 登录用户不吃页面缓存 ---------- */
+add_action('init', function () {
+    if (is_user_logged_in()) {
+        if (!defined('DONOTCACHEPAGE')) {
+            define('DONOTCACHEPAGE', true);
+        }
+        if (!defined('DONOTCACHEOBJECT')) {
+            define('DONOTCACHEOBJECT', true);
+        }
+    }
+}, 1);
+
+add_action('template_redirect', function () {
+    if (is_user_logged_in()) {
+        nocache_headers();
+    }
+}, 0);
+
 /* ---------- 分类法 ---------- */
 add_action('init', function () {
     register_taxonomy('xj_album', ['attachment'], [
@@ -191,7 +209,11 @@ function xja_js_common() {
         . 'function xjaForm(action,data,cb){var b=new URLSearchParams();'
         . 'Object.keys(data).forEach(function(k){b.append(k,data[k])});'
         . 'fetch("/wp-admin/admin-ajax.php?action="+action,{method:"POST",credentials:"same-origin",body:b})'
-        . '.then(function(r){return r.json()}).then(cb)}';
+        . '.then(function(r){return r.json()}).then(cb)}'
+        . 'function xjaUpload(url,fd,nonce,cb){'
+        . 'fetch(url,{method:"POST",credentials:"same-origin",headers:{"X-WP-Nonce":nonce},body:fd})'
+        . '.then(function(r){return r.text().then(function(t){cb(r.ok,t)})})'
+        . '.catch(function(e){cb(false,String(e))})}';
 }
 
 function xja_js_index() {
@@ -215,9 +237,12 @@ function xja_js_detail() {
         . 'if(upFile){upFile.addEventListener("change",function(e){var fs=[].slice.call(e.target.files||[]);if(!fs.length)return;'
         . 'var i=0;(function next(){if(i>=fs.length){location.reload();return}'
         . 'var fd=new FormData();fd.append("file",fs[i++]);'
-        . 'xjaApi("POST","/wp-json/wp/v2/media",fd,nonce).then(function(r){return r.json()}).then(function(m){'
-        . 'if(m&&m.id){return xjaApi("POST","/wp-json/wp/v2/media/"+m.id,{xj_album:[parseInt(term,10)]},nonce)}'
-        . '}).then(next).catch(next)})();})}'
+        . 'xjaUpload("/wp-json/wp/v2/media",fd,nonce,function(ok,txt){'
+        . 'if(!ok){alert("上传失败："+String(txt).slice(0,140));return}'
+        . 'var m={};try{m=JSON.parse(txt)}catch(e){}'
+        . 'if(!m.id){alert("上传失败：返回异常");return}'
+        . 'xjaApi("POST","/wp-json/wp/v2/media/"+m.id,{xj_album:[parseInt(term,10)]},nonce).then(next).catch(next)'
+        . '});})();})}'
         . 'root.addEventListener("click",function(e){var b;'
         . 'if(b=e.target.closest(".xj-album-del")){e.preventDefault();var fig=b.closest(".xj-album-item");'
         . 'var id=fig.getAttribute("data-id");'
