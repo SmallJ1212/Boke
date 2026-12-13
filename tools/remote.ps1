@@ -12,7 +12,7 @@ function Invoke-AliyunCommand {
     $t = Get-CdpPageTarget | Where-Object { $_.url -like '*swasnext.console.aliyun.com*' } | Select-Object -First 1
     if (-not $t) { throw 'console tab not found' }
     $ws = $t.webSocketDebuggerUrl
-    if ($t.url -notlike '*/command/*') {
+    if ($t.url -notlike '*/command/cn-shanghai/private*') {
         Invoke-Cdp -WsUrl $ws -Method 'Page.navigate' -Params @{ url = 'https://swasnext.console.aliyun.com/command/cn-shanghai/private' } | Out-Null
         Start-Sleep -Seconds 6
     }
@@ -116,7 +116,24 @@ function Invoke-AliyunCommand {
     Click-Text '我的命令' | Out-Null
     Start-Sleep -Seconds 3
 
-    $r = Click-Text '执行'
+    # 只点「名称等于本次命令名」那一行的执行，避免误跑列表里更早的命令
+    $js = @"
+(() => {
+  const rows = [...document.querySelectorAll('tr')];
+  const row = rows.find(r => r.innerText.indexOf('$Name') >= 0 && r.innerText.indexOf('执行成功') < 0 || r.innerText.indexOf('$Name') >= 0);
+  if (!row) return 'no-row';
+  const btn = [...row.querySelectorAll('button,a,span')].find(e => e.textContent.trim() === '执行');
+  if (!btn) return 'no-btn';
+  btn.click();
+  return 'ok';
+})()
+"@
+    $r = 'no-row'
+    for ($i = 0; $i -lt 10; $i++) {
+        $r = Invoke-CdpEval -WsUrl $ws -Expression $js
+        if ($r -eq 'ok') { break }
+        Start-Sleep -Milliseconds 600
+    }
     if ($r -ne 'ok') { throw "cannot click exec ($r)" }
     Start-Sleep -Seconds 4
 
