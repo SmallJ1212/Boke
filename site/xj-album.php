@@ -156,7 +156,8 @@ add_shortcode('xj_album', function () {
     ]);
     $cover_id = (int) get_term_meta($term_id, 'xj_cover', true);
 
-    $out = '<div class="xj-album" data-term="' . $term_id . '" data-nonce="' . esc_attr($nonce) . '">'
+    $out = '<div class="xj-album" data-term="' . $term_id . '" data-nonce="' . esc_attr($nonce)
+        . '" data-rest="' . esc_attr(wp_create_nonce('wp_rest')) . '">'
         . '<div class="xj-album-head">'
         . '<a class="xj-back" href="' . esc_url(remove_query_arg('album')) . '">← 相册</a>'
         . '<span class="xj-album-title">' . esc_html($cur->name) . '</span>'
@@ -231,22 +232,23 @@ function xja_js_index() {
 
 function xja_js_detail() {
     return '(function(){var root=document.querySelector(".xj-album");if(!root)return;'
-        . 'var term=root.getAttribute("data-term"),nonce=root.getAttribute("data-nonce");' . xja_js_common()
+        . 'var term=root.getAttribute("data-term"),nonce=root.getAttribute("data-nonce"),'
+        . 'rnonce=root.getAttribute("data-rest");' . xja_js_common()
         . 'var upBtn=root.querySelector(".xj-album-up"),upFile=root.querySelector(".xj-album-file");'
         . 'if(upBtn&&upFile){upBtn.addEventListener("click",function(){upFile.click()})}'
         . 'if(upFile){upFile.addEventListener("change",function(e){var fs=[].slice.call(e.target.files||[]);if(!fs.length)return;'
         . 'var i=0;(function next(){if(i>=fs.length){location.reload();return}'
         . 'var fd=new FormData();fd.append("file",fs[i++]);'
-        . 'xjaUpload("/wp-json/wp/v2/media",fd,nonce,function(ok,txt){'
+        . 'xjaUpload("/wp-json/wp/v2/media",fd,rnonce,function(ok,txt){'
         . 'if(!ok){alert("上传失败："+String(txt).slice(0,140));return}'
         . 'var m={};try{m=JSON.parse(txt)}catch(e){}'
         . 'if(!m.id){alert("上传失败：返回异常");return}'
-        . 'xjaApi("POST","/wp-json/wp/v2/media/"+m.id,{xj_album:[parseInt(term,10)]},nonce).then(next).catch(next)'
+        . 'xjaApi("POST","/wp-json/wp/v2/media/"+m.id,{xj_album:[parseInt(term,10)]},rnonce).then(next).catch(next)'
         . '});})();})}'
         . 'root.addEventListener("click",function(e){var b;'
         . 'if(b=e.target.closest(".xj-album-del")){e.preventDefault();var fig=b.closest(".xj-album-item");'
         . 'var id=fig.getAttribute("data-id");'
-        . 'xjaApi("POST","/wp-json/wp/v2/media/"+id,{xj_album:[]},nonce).then(function(r){if(r.ok)fig.remove()});return}'
+        . 'xjaApi("POST","/wp-json/wp/v2/media/"+id,{xj_album:[]},rnonce).then(function(r){if(r.ok)fig.remove()});return}'
         . 'if(b=e.target.closest(".xj-album-setcover")){e.preventDefault();var f2=b.closest(".xj-album-item");'
         . 'var id2=f2.getAttribute("data-id");'
         . 'xjaForm("xj_album_cover",{nonce:nonce,term:term,att:id2},function(){'
@@ -264,6 +266,26 @@ function xja_js_detail() {
 }
 
 /* ---------- AJAX ---------- */
+add_action('wp_ajax_xj_comment_delete', function () {
+    check_ajax_referer('xj_album', 'nonce');
+    if (!is_user_logged_in()) {
+        wp_send_json_error('未登录', 401);
+    }
+    $id = (int) ($_POST['id'] ?? 0);
+    $comment = get_comment($id);
+    if (!$comment) {
+        wp_send_json_error('评论不存在', 404);
+    }
+    $mine = $comment->user_id && (int) $comment->user_id === get_current_user_id();
+    if (!current_user_can('moderate_comments') && !$mine) {
+        wp_send_json_error('只能删除自己的评论', 403);
+    }
+    if (!wp_delete_comment($id, true)) {
+        wp_send_json_error('删除失败', 500);
+    }
+    wp_send_json_success(['deleted' => $id]);
+});
+
 add_action('wp_ajax_xj_album_cover', function () {
     check_ajax_referer('xj_album', 'nonce');
     if (!current_user_can('upload_files')) {
@@ -302,15 +324,20 @@ add_action('wp_ajax_xj_album_delete', function () {
 
 /* ---------- 评论区：删除按钮直接输出在评论正文里 ---------- */
 add_filter('comment_text', function ($text, $comment) {
-    if (!is_user_logged_in() || !current_user_can('moderate_comments')) {
+    if (!is_user_logged_in()) {
         return $text;
     }
     $id = isset($comment->comment_ID) ? (int) $comment->comment_ID : 0;
     if (!$id) {
         return $text;
     }
+    $mine = isset($comment->user_id) && (int) $comment->user_id === get_current_user_id() && $comment->user_id;
+    if (!current_user_can('moderate_comments') && !$mine) {
+        return $text;
+    }
     return $text . '<span class="xj-del-wrap"><a class="xj-del-comment" data-id="' . $id
-        . '" href="javascript:void(0)">删除</a></span>';
+        . '" data-nonce="' . esc_attr(wp_create_nonce('xj_album')) . '"'
+        . ' href="javascript:void(0)">删除</a></span>';
 }, 10, 2);
 
 add_action('wp_head', function () {
@@ -321,20 +348,22 @@ add_action('wp_head', function () {
 }, 8);
 
 add_action('wp_footer', function () {
-    if (!is_singular() || !current_user_can('moderate_comments')) {
+    if (!is_singular() || !is_user_logged_in()) {
         return;
     }
     echo '<script>(function(){'
-        . 'function nonce(){return fetch("/wp-admin/admin-ajax.php?action=rest-nonce",{credentials:"same-origin"})'
-        . '.then(function(r){return r.text()}).then(function(t){return t.trim()})}'
         . 'document.addEventListener("click",function(e){'
         . 'var a=e.target.closest&&e.target.closest(".xj-del-comment");if(!a)return;e.preventDefault();'
         . 'var id=a.getAttribute("data-id");if(!id)return;'
         . 'if(!confirm("删除这条评论？"))return;'
-        . 'nonce().then(function(n){return fetch("/wp-json/wp/v2/comments/"+id+"?force=true",'
-        . '{method:"DELETE",credentials:"same-origin",headers:{"X-WP-Nonce":n}})}).then(function(r){'
-        . 'if(r.ok){var li=a.closest("li.comment")||a.closest(".comment");if(li)li.remove();'
-        . 'else{a.parentNode.remove()}}else{r.text().then(function(t){alert("删除失败："+t.slice(0,120))})}'
+        . 'var cn=a.getAttribute("data-nonce")||"";'
+        . 'var b=new URLSearchParams();b.append("action","xj_comment_delete");'
+        . 'b.append("nonce",cn);b.append("id",id);'
+        . 'fetch("/wp-admin/admin-ajax.php",{method:"POST",credentials:"same-origin",body:b})'
+        . '.then(function(r){return r.json()}).then(function(j){'
+        . 'if(j&&j.success){var li=a.closest("li.comment")||a.closest(".comment");'
+        . 'if(li)li.remove();else a.parentNode.remove()}'
+        . 'else{alert("删除失败："+((j&&j.data)||"无权限或已删除"))}'
         . '}).catch(function(err){alert("删除失败："+err)});'
         . '});})();</script>';
 }, 99);
