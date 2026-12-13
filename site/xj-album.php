@@ -145,7 +145,8 @@ add_shortcode('xj_album', function () {
         . '<span class="xj-album-count">' . (int) $cur->count . ' 张</span>'
         . ($can_edit ? '<button type="button" class="xj-chip xj-album-delalbum">删除相册</button>' : '')
         . '</div><div class="xj-album-tools">'
-        . ($can_edit ? '<label class="xj-chip xj-album-up">上传照片<input type="file" accept="image/*" multiple hidden></label>' : '')
+        . ($can_edit ? '<button type="button" class="xj-chip xj-album-up">上传照片</button>'
+            . '<input type="file" class="xj-album-file" accept="image/*" multiple style="display:none">' : '')
         . '</div>';
 
     if ($can_edit) {
@@ -209,8 +210,9 @@ function xja_js_index() {
 function xja_js_detail() {
     return '(function(){var root=document.querySelector(".xj-album");if(!root)return;'
         . 'var term=root.getAttribute("data-term"),nonce=root.getAttribute("data-nonce");' . xja_js_common()
-        . 'var up=root.querySelector(".xj-album-up input");'
-        . 'if(up){up.addEventListener("change",function(e){var fs=[].slice.call(e.target.files||[]);if(!fs.length)return;'
+        . 'var upBtn=root.querySelector(".xj-album-up"),upFile=root.querySelector(".xj-album-file");'
+        . 'if(upBtn&&upFile){upBtn.addEventListener("click",function(){upFile.click()})}'
+        . 'if(upFile){upFile.addEventListener("change",function(e){var fs=[].slice.call(e.target.files||[]);if(!fs.length)return;'
         . 'var i=0;(function next(){if(i>=fs.length){location.reload();return}'
         . 'var fd=new FormData();fd.append("file",fs[i++]);'
         . 'xjaApi("POST","/wp-json/wp/v2/media",fd,nonce).then(function(r){return r.json()}).then(function(m){'
@@ -273,17 +275,41 @@ add_action('wp_ajax_xj_album_delete', function () {
     wp_send_json_success(['deleted' => $term]);
 });
 
-/* ---------- 评论区：删除按钮挪进评论框内部 ---------- */
+/* ---------- 评论区：删除按钮直接输出在评论正文里 ---------- */
+add_filter('comment_text', function ($text, $comment) {
+    if (!is_user_logged_in() || !current_user_can('moderate_comments')) {
+        return $text;
+    }
+    $id = isset($comment->comment_ID) ? (int) $comment->comment_ID : 0;
+    if (!$id) {
+        return $text;
+    }
+    return $text . '<span class="xj-del-wrap"><a class="xj-del-comment" data-id="' . $id
+        . '" href="javascript:void(0)">删除</a></span>';
+}, 10, 2);
+
+add_action('wp_head', function () {
+    echo '<style id="xj-del-style">'
+        . '.xj-del-wrap{display:block;text-align:right;margin-top:6px}'
+        . '.xj-del-comment{color:#e57373;font-size:12px;text-decoration:none;opacity:.85}'
+        . '</style>';
+}, 8);
+
 add_action('wp_footer', function () {
-    if (!is_singular()) {
+    if (!is_singular() || !current_user_can('moderate_comments')) {
         return;
     }
     echo '<script>(function(){'
-        . 'function fix(){document.querySelectorAll(".comment").forEach(function(c){'
-        . 'var a=c.querySelector(".xj-del-comment");if(!a)return;'
-        . 'var box=c.querySelector(".comment-content");if(!box||box.contains(a))return;'
-        . 'a.style.cssText="display:block;text-align:right;margin-top:6px;color:#e57373;font-size:12px;text-decoration:none";'
-        . 'box.appendChild(a);});}'
-        . 'fix();document.addEventListener("pjax:complete",fix);setTimeout(fix,1500);setTimeout(fix,3000);'
-        . '})();</script>';
+        . 'function nonce(){return fetch("/wp-admin/admin-ajax.php?action=rest-nonce",{credentials:"same-origin"})'
+        . '.then(function(r){return r.text()}).then(function(t){return t.trim()})}'
+        . 'document.addEventListener("click",function(e){'
+        . 'var a=e.target.closest&&e.target.closest(".xj-del-comment");if(!a)return;e.preventDefault();'
+        . 'var id=a.getAttribute("data-id");if(!id)return;'
+        . 'if(!confirm("删除这条评论？"))return;'
+        . 'nonce().then(function(n){return fetch("/wp-json/wp/v2/comments/"+id+"?force=true",'
+        . '{method:"DELETE",credentials:"same-origin",headers:{"X-WP-Nonce":n}})}).then(function(r){'
+        . 'if(r.ok){var li=a.closest("li.comment")||a.closest(".comment");if(li)li.remove();'
+        . 'else{a.parentNode.remove()}}else{r.text().then(function(t){alert("删除失败："+t.slice(0,120))})}'
+        . '}).catch(function(err){alert("删除失败："+err)});'
+        . '});})();</script>';
 }, 99);
