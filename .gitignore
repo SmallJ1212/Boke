@@ -9,7 +9,8 @@ keystore.properties
 
 # ═══════════════════════════════════════════════════════════
 # 构建产物 / 可重建的二进制
-#   APK 请走 GitHub Releases；docx/pdf 由 docs/reports/*.md 重新生成
+#   APK 请走 GitHub Releases；docx/pdf 是交付用二进制，源在 docs/reports/*.md
+#   （阶段一可用 tools/build_report_docx.py 再生，阶段二暂无生成脚本）
 # ═══════════════════════════════════════════════════════════
 dist/
 *.apk

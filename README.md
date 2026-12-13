@@ -101,7 +101,7 @@ ssh -i "$env:USERPROFILE\.ssh\id_ed25519" root@106.14.84.210
 | 路径 | 原因 |
 |---|---|
 | `secrets/` | 签名密钥与口令，泄露即可伪造你的 App 更新 |
-| `dist/` | APK、docx、pdf 等构建产物；APK 走 Releases，报告由 `docs/reports/*.md` 重新生成 |
+| `dist/` | APK、docx、pdf 等二进制。APK 走 GitHub Releases；docx/pdf 的源是 `docs/reports/*.md`（阶段一可用 `tools/build_report_docx.py` 再生，阶段二暂无生成脚本） |
 | `analysis/render/*.png` | 迭代过程中的截图，只保留被文档引用的那些 |
 | `shots/`、`*.log` | 本地临时文件 |
 
